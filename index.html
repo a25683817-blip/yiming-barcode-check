@@ -1,0 +1,286 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>益明行商品出貨核對系統</title>
+<script src="https://unpkg.com/html5-qrcode"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:#f2f4f7;
+font-family:Arial,"Noto Sans TC",sans-serif;color:#222}
+.container{max-width:500px;margin:auto;background:white;
+padding:22px;border-radius:18px;box-shadow:0 3px 15px #0001}
+h2{text-align:center;margin-top:5px}
+.sub{text-align:center;color:#777;font-size:14px}
+.step{padding:15px;background:#edf4ff;border-radius:12px;
+text-align:center;margin:18px 0;font-weight:bold}
+#reader{width:100%;overflow:hidden;border-radius:12px}
+button{width:100%;padding:15px;border:0;border-radius:10px;
+font-size:17px;font-weight:bold;margin-top:12px;cursor:pointer}
+.primary{background:#1769d2;color:white}
+.secondary{background:#e8edf3;color:#222}
+#message{margin-top:15px;padding:13px;border-radius:10px;
+background:#f3f4f6;line-height:1.6;white-space:pre-wrap}
+.success{background:#e5f7eb!important;color:#176b35}
+.error{background:#fff0f0!important;color:#a52222}
+.result{margin-top:15px;padding:15px;background:#f6f8fa;
+border-radius:12px;line-height:2}
+.result strong{color:#1457a6}
+.small{font-size:12px;color:#777;text-align:center;margin-top:15px}
+</style>
+</head>
+<body>
+<div class="container">
+  <h2>益明行商品出貨核對系統</h2>
+  <div class="sub">商品條碼 × 外箱條碼雙重核對</div>
+
+  <div class="step" id="step">
+    請先開啟相機
+  </div>
+
+  <div id="reader"></div>
+
+  <button class="primary" id="startBtn" onclick="startCamera()">
+    開啟手機相機
+  </button>
+
+  <div id="message">請使用手機開啟本網頁，並允許相機權限。</div>
+
+  <div id="result" class="result" hidden></div>
+
+  <button class="secondary" onclick="resetScan()">
+    開始下一筆核對
+  </button>
+
+  <div class="small">
+    請先掃商品條碼，再掃外箱條碼。出貨數量讀取資料庫既有數量。
+  </div>
+</div>
+
+<script>
+const API_URL =
+"https://script.google.com/macros/s/AKfycbxFPFq39kAxwAzpi8uIDHaY0UXCYQRayEFFIrqKkXXWPVG436xSBzwF5z0_UDThv86p/exec";
+
+let scanner = null;
+let currentStep = 1;
+let productBarcode = "";
+let busy = false;
+let cameraRunning = false;
+
+const stepEl = document.getElementById("step");
+const messageEl = document.getElementById("message");
+const resultEl = document.getElementById("result");
+const startBtn = document.getElementById("startBtn");
+
+function showMessage(message,type="") {
+  messageEl.textContent = message;
+  messageEl.className = type;
+}
+
+function setStep() {
+  stepEl.textContent = currentStep === 1
+    ? "第一步：請掃描商品條碼"
+    : "第二步：請掃描外箱條碼";
+}
+
+function callApi(params) {
+  return new Promise((resolve,reject) => {
+    const callbackName =
+      "__ymcb_" + Date.now() + "_" +
+      Math.random().toString(36).slice(2);
+
+    const script = document.createElement("script");
+    const query = new URLSearchParams({
+      ...params,
+      callback: callbackName
+    });
+
+    let finished = false;
+
+    const cleanup = () => {
+      delete window[callbackName];
+      script.remove();
+      clearTimeout(timer);
+    };
+
+    const timer = setTimeout(() => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      reject(new Error("連線逾時，請確認網路或稍後重試。"));
+    },20000);
+
+    window[callbackName] = data => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      resolve(data);
+    };
+
+    script.onerror = () => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      reject(new Error("無法連接資料庫，請檢查網路及部署網址。"));
+    };
+
+    script.src = API_URL + "?" + query.toString();
+    document.body.appendChild(script);
+  });
+}
+
+async function startCamera() {
+  if (cameraRunning) return;
+
+  try {
+    showMessage("正在啟動相機...");
+    startBtn.disabled = true;
+
+    scanner = new Html5Qrcode("reader");
+
+    const formats = [
+      Html5QrcodeSupportedFormats.EAN_13,
+      Html5QrcodeSupportedFormats.EAN_8,
+      Html5QrcodeSupportedFormats.UPC_A,
+      Html5QrcodeSupportedFormats.UPC_E,
+      Html5QrcodeSupportedFormats.CODE_128,
+      Html5QrcodeSupportedFormats.CODE_39,
+      Html5QrcodeSupportedFormats.ITF,
+      Html5QrcodeSupportedFormats.QR_CODE
+    ];
+
+    await scanner.start(
+      { facingMode: "environment" },
+      {
+        fps: 10,
+        qrbox: { width: 260, height: 150 },
+        formatsToSupport: formats
+      },
+      onScanSuccess,
+      () => {}
+    );
+
+    cameraRunning = true;
+    startBtn.textContent = "相機已開啟";
+    setStep();
+    showMessage("相機已開啟，請對準條碼。");
+  } catch (err) {
+    showMessage(
+      "相機開啟失敗：" + (err.message || err) +
+      "\n請使用 HTTPS 網址，並允許瀏覽器使用相機。",
+      "error"
+    );
+    startBtn.disabled = false;
+  }
+}
+
+async function pauseCamera() {
+  if (scanner && cameraRunning) {
+    try {
+      await scanner.pause(true);
+    } catch(e) {}
+  }
+}
+
+async function resumeCamera() {
+  if (scanner && cameraRunning) {
+    try {
+      scanner.resume();
+    } catch(e) {}
+  }
+}
+
+async function onScanSuccess(decodedText) {
+  if (busy) return;
+
+  const code = String(decodedText || "").trim();
+  if (!code) return;
+
+  busy = true;
+  await pauseCamera();
+
+  try {
+    if (currentStep === 1) {
+      showMessage("商品條碼已掃描，正在查詢資料庫...");
+
+      const response = await callApi({
+        action: "lookup",
+        productBarcode: code
+      });
+
+      if (!response.success) {
+        throw new Error(response.message || "商品查詢失敗");
+      }
+
+      productBarcode = code;
+      currentStep = 2;
+      setStep();
+      showMessage(
+        "商品條碼：" + code +
+        "\n商品：" + (response.data.name || "") +
+        "\n請接著掃描外箱條碼。"
+      );
+      await resumeCamera();
+
+    } else {
+      showMessage("外箱條碼已掃描，正在核對...");
+
+      const response = await callApi({
+        action: "confirm",
+        productBarcode: productBarcode,
+        cartonBarcode: code
+      });
+
+      if (!response.success) {
+        throw new Error(response.message || "核對失敗");
+      }
+
+      resultEl.hidden = false;
+      resultEl.innerHTML =
+        "<strong>核對成功</strong><br>" +
+        "商品名稱：" + escapeHtml(response.name) + "<br>" +
+        "出貨日期：" + escapeHtml(response.shipDate) + "<br>" +
+        "出貨數量：" + escapeHtml(response.quantity) + "<br>" +
+        "商品條碼：" + escapeHtml(response.productBarcode) + "<br>" +
+        "外箱條碼：" + escapeHtml(response.cartonBarcode);
+
+      showMessage("雙條碼核對成功！已寫入掃描紀錄。","success");
+      stepEl.textContent = "核對完成";
+      busy = false;
+      return;
+    }
+  } catch (err) {
+    showMessage(err.message || String(err),"error");
+    await resumeCamera();
+  }
+
+  busy = false;
+}
+
+function escapeHtml(value) {
+  return String(value == null ? "" : value)
+    .replace(/&/g,"&amp;")
+    .replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;")
+    .replace(/'/g,"&#039;");
+}
+
+async function resetScan() {
+  productBarcode = "";
+  currentStep = 1;
+  busy = false;
+  resultEl.hidden = true;
+  resultEl.textContent = "";
+  setStep();
+  showMessage("請掃描下一筆商品條碼。");
+
+  if (cameraRunning) {
+    await resumeCamera();
+  }
+}
+</script>
+</body>
+</html>
