@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>GAS 連線測試</title></head>
+<body>
+  <button onclick="testGet()">1. 測試讀取 (GET)</button>
+  <button onclick="testPost()">2. 測試寫入 (POST)</button>
+  <pre id="result">等待測試...</pre>
+
+  <script>
+    const GAS_URL = 'https://script.google.com/macros/s/AKfycbxFPFq39kAxwAzpi8uIDHaY0UXCYQRayEFFIrqKkXXWPVG436xSBzwF5z0_UDThv86p/exec';
+    const out = document.getElementById('result');
+
+    async function testGet() {
+      out.textContent = '讀取中...';
+      try {
+        const res = await fetch(GAS_URL);
+        const data = await res.json();
+        out.textContent = '讀取成功：\n' + JSON.stringify(data, null, 2);
+      } catch (err) {
+        out.textContent = '讀取失敗：' + err;
+      }
+    }
+
+    async function testPost() {
+      out.textContent = '寫入中...';
+      try {
+        // 使用 text/plain 避開瀏覽器 CORS 預檢 (Preflight) 錯誤
+        const res = await fetch(GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ test: true })
+        });
+        const data = await res.json();
+        out.textContent = '寫入回應：' + JSON.stringify(data) + '\n請回試算表確認是否新增一列！';
+      } catch (err) {
+        out.textContent = '寫入失敗：' + err;
+      }
+    }
+  </script>
+</body>
+</html>
