@@ -192,6 +192,7 @@ async function resumeCamera() {
   }
 }
 
+
 async function onScanSuccess(decodedText) {
   if (busy) return;
 
@@ -217,11 +218,13 @@ async function onScanSuccess(decodedText) {
       productBarcode = code;
       currentStep = 2;
       setStep();
+
       showMessage(
         "商品條碼：" + code +
         "\n商品：" + (response.data.name || "") +
         "\n請接著掃描外箱條碼。"
       );
+
       await resumeCamera();
 
     } else {
@@ -239,25 +242,44 @@ async function onScanSuccess(decodedText) {
 
       resultEl.hidden = false;
       resultEl.innerHTML =
-        "<strong>核對成功</strong><br>" +
+        "<strong>" +
+        (response.duplicate ? "已核對過" : "核對成功") +
+        "</strong><br>" +
         "商品名稱：" + escapeHtml(response.name) + "<br>" +
-        "出貨日期：" + escapeHtml(response.shipDate) + "<br>" +
-        "出貨數量：" + escapeHtml(response.quantity) + "<br>" +
-        "商品條碼：" + escapeHtml(response.productBarcode) + "<br>" +
-        "外箱條碼：" + escapeHtml(response.cartonBarcode);
+        "外箱條碼：" + escapeHtml(response.cartonBarcode) + "<br>" +
+        "出貨數量：" + escapeHtml(response.quantity) +
+        (response.duplicate
+          ? "<br><strong style='color:red;'>" +
+            escapeHtml(response.message) +
+            "</strong>"
+          : "<br>出貨日期：" + escapeHtml(response.shipDate) +
+            "<br>商品條碼：" + escapeHtml(response.productBarcode));
 
-      showMessage("雙條碼核對成功！已寫入掃描紀錄。","success");
+      if (response.duplicate) {
+        showMessage(
+          response.message,
+          "error"
+        );
+      } else {
+        showMessage(
+          "雙條碼核對成功！已寫入掃描紀錄。",
+          "success"
+        );
+      }
+
       stepEl.textContent = "核對完成";
       busy = false;
       return;
     }
+
   } catch (err) {
-    showMessage(err.message || String(err),"error");
+    showMessage(err.message || String(err), "error");
     await resumeCamera();
   }
 
   busy = false;
 }
+
 
 function escapeHtml(value) {
   return String(value == null ? "" : value)
