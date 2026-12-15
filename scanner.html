@@ -65,7 +65,8 @@
     let scanning = false;
     let sending = false;
 
-    function isAllowedOrigin(origin) {
+    
+function isAllowedOrigin(origin) {
   try {
     const url = new URL(origin);
 
@@ -74,7 +75,8 @@
       url.origin === origin &&
       (
         url.hostname === 'script.google.com' ||
-        url.hostname.endsWith('.script.googleusercontent.com')
+        url.hostname === 'script.googleusercontent.com' ||
+        url.hostname.endsWith('-script.googleusercontent.com')
       )
     );
   } catch (error) {
@@ -167,7 +169,7 @@
       if (
         event.source !== window.opener ||
         event.origin !== returnOrigin ||
-        !isAllowedOrigin(event.origin)
+        !(event.origin)
       ) {
         return;
       }
