@@ -1,0 +1,151 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>益明行條碼掃描器</title>
+
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+
+    h2 {
+      color: #222;
+    }
+
+    #reader {
+      width: 100%;
+      max-width: 500px;
+      margin: 20px auto;
+      background: white;
+    }
+
+    button {
+      padding: 14px 25px;
+      font-size: 18px;
+      border: 0;
+      border-radius: 8px;
+      background: #16803c;
+      color: white;
+      cursor: pointer;
+    }
+
+    #message {
+      margin: 20px auto;
+      font-size: 17px;
+      line-height: 1.6;
+      word-break: break-all;
+    }
+  </style>
+</head>
+
+<body>
+  <h2>益明行條碼掃描器</h2>
+  <p id="stepText">準備掃描</p>
+
+  <div id="reader"></div>
+
+  <button id="startBtn" onclick="startScanner()">
+    開啟相機開始掃描
+  </button>
+
+  <div id="message">請允許瀏覽器使用相機。</div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const step = params.get('step') || '1';
+    const returnOrigin = params.get('returnOrigin') || '';
+
+    const allowedOrigins = [
+      'https://script.google.com',
+      'https://script.googleusercontent.com'
+    ];
+
+    let scanner = null;
+    let scanning = false;
+
+    document.getElementById('stepText').textContent =
+      step === '2' ? 'STEP 2：掃描外箱條碼' :
+      'STEP 1：掃描商品條碼';
+
+    function showMessage(message) {
+      document.getElementById('message').textContent = message;
+    }
+
+    function startScanner() {
+      if (scanning) return;
+
+      scanning = true;
+      document.getElementById('startBtn').style.display = 'none';
+
+      scanner = new Html5Qrcode('reader');
+
+      scanner.start(
+        { facingMode: 'environment' },
+        {
+          fps: 10,
+          qrbox: { width: 250, height: 150 }
+        },
+        onScan,
+        () => {}
+      ).catch(error => {
+        scanning = false;
+        showMessage('相機開啟失敗：' + error);
+        document.getElementById('startBtn').style.display = 'inline-block';
+      });
+    }
+
+    function onScan(decodedText) {
+      if (!scanning) return;
+
+      scanning = false;
+      const code = decodedText.trim();
+
+      showMessage('已讀取條碼：' + code + '，正在返回原系統...');
+
+      const stop = scanner
+        ? scanner.stop().catch(() => {})
+        : Promise.resolve();
+
+      stop.then(() => {
+        try {
+          if (scanner) scanner.clear();
+        } catch (error) {}
+
+        let targetOrigin = '';
+
+        try {
+          targetOrigin = new URL(returnOrigin).origin;
+        } catch (error) {}
+
+        if (
+          window.opener &&
+          allowedOrigins.includes(targetOrigin)
+        ) {
+          window.opener.postMessage({
+            type: 'YIMING_BARCODE_SCANNED',
+            barcode: code,
+            step: step
+          }, targetOrigin);
+
+          showMessage('掃描成功，正在返回益明行系統。');
+
+          setTimeout(() => window.close(), 700);
+        } else {
+          showMessage(
+            '掃描成功：' + code +
+            '。目前沒有可接收條碼的原系統視窗。'
+          );
+        }
+      });
+    }
+  </script>
+</body>
+</html>
