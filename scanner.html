@@ -16,10 +16,6 @@
       background: #f5f5f5;
     }
 
-    h2 {
-      color: #222;
-    }
-
     #reader {
       width: 100%;
       max-width: 500px;
@@ -48,7 +44,7 @@
 
 <body>
   <h2>益明行條碼掃描器</h2>
-  <p id="stepText">準備掃描</p>
+  <h3 id="stepText">STEP 1：掃描商品條碼</h3>
 
   <div id="reader"></div>
 
@@ -60,30 +56,47 @@
 
   <script>
     const params = new URLSearchParams(location.search);
-    const step = params.get('step') || '1';
     const returnOrigin = params.get('returnOrigin') || '';
+
+    const scannerOrigin = location.origin;
+
+    let currentStep = params.get('step') || '1';
+    let scanner = null;
+    let scanning = false;
+    let sending = false;
 
     const allowedOrigins = [
       'https://script.google.com',
       'https://script.googleusercontent.com'
     ];
 
-    let scanner = null;
-    let scanning = false;
-
-    document.getElementById('stepText').textContent =
-      step === '2' ? 'STEP 2：掃描外箱條碼' :
-      'STEP 1：掃描商品條碼';
-
     function showMessage(message) {
       document.getElementById('message').textContent = message;
     }
 
+    function showStep() {
+      document.getElementById('stepText').textContent =
+        currentStep === '2'
+          ? 'STEP 2：掃描外箱條碼'
+          : 'STEP 1：掃描商品條碼';
+    }
+
     function startScanner() {
-      if (scanning) return;
+      if (scanning || sending) return;
+
+      if (!allowedOrigins.includes(returnOrigin)) {
+        showMessage('原系統網址驗證失敗，請重新從益明行系統開啟。');
+        return;
+      }
+
+      if (typeof Html5Qrcode === 'undefined') {
+        showMessage('掃描套件載入失敗，請重新整理網頁。');
+        return;
+      }
 
       scanning = true;
       document.getElementById('startBtn').style.display = 'none';
+      showMessage('正在啟動相機...');
 
       scanner = new Html5Qrcode('reader');
 
@@ -103,12 +116,14 @@
     }
 
     function onScan(decodedText) {
-      if (!scanning) return;
+      if (!scanning || sending) return;
 
       scanning = false;
+      sending = true;
+
       const code = decodedText.trim();
 
-      showMessage('已讀取條碼：' + code + '，正在返回原系統...');
+      showMessage('已讀取條碼，正在傳回益明行系統...');
 
       const stop = scanner
         ? scanner.stop().catch(() => {})
@@ -119,33 +134,72 @@
           if (scanner) scanner.clear();
         } catch (error) {}
 
-        let targetOrigin = '';
-
-        try {
-          targetOrigin = new URL(returnOrigin).origin;
-        } catch (error) {}
-
-        if (
-          window.opener &&
-          allowedOrigins.includes(targetOrigin)
-        ) {
-          window.opener.postMessage({
-            type: 'YIMING_BARCODE_SCANNED',
-            barcode: code,
-            step: step
-          }, targetOrigin);
-
-          showMessage('掃描成功，正在返回益明行系統。');
-
-          setTimeout(() => window.close(), 700);
-        } else {
-          showMessage(
-            '掃描成功：' + code +
-            '。目前沒有可接收條碼的原系統視窗。'
-          );
+        if (!window.opener || window.opener.closed) {
+          sending = false;
+          showMessage('找不到原系統視窗，請重新開啟掃描器。');
+          document.getElementById('startBtn').style.display = 'inline-block';
+          return;
         }
+
+        window.opener.postMessage({
+          type: 'YIMING_BARCODE_SCANNED',
+          barcode: code,
+          step: currentStep
+        }, returnOrigin);
+
+        showMessage('條碼已傳回原系統，請稍候...');
       });
     }
+
+    window.addEventListener('message', event => {
+      if (
+        event.source !== window.opener ||
+        event.origin !== returnOrigin ||
+        !allowedOrigins.includes(event.origin)
+      ) {
+        return;
+      }
+
+      const data = event.data;
+
+      if (!data || typeof data !== 'object') return;
+
+      if (data.type === 'YIMING_SET_STEP') {
+        currentStep = String(data.step);
+
+        if (currentStep !== '1' && currentStep !== '2') return;
+
+        sending = false;
+        scanning = false;
+
+        showStep();
+        showMessage(
+          currentStep === '2'
+            ? '商品查詢成功，請開始掃描外箱條碼。'
+            : '請開始掃描商品條碼。'
+        );
+
+        document.getElementById('startBtn').textContent =
+          currentStep === '2'
+            ? '開啟相機掃描外箱條碼'
+            : '開啟相機掃描商品條碼';
+
+        document.getElementById('startBtn').style.display = 'inline-block';
+      }
+
+      if (data.type === 'YIMING_SCAN_ERROR') {
+        sending = false;
+        showMessage(data.message || '原系統處理條碼失敗，請重新掃描。');
+        document.getElementById('startBtn').style.display = 'inline-block';
+      }
+
+      if (data.type === 'YIMING_SCAN_DONE') {
+        showMessage('核對完成，請關閉此掃描器分頁。');
+        document.getElementById('startBtn').style.display = 'none';
+      }
+    });
+
+    showStep();
   </script>
 </body>
 </html>
