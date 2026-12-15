@@ -65,10 +65,22 @@
     let scanning = false;
     let sending = false;
 
-    const allowedOrigins = [
-      'https://script.google.com',
-      'https://script.googleusercontent.com'
-    ];
+    function isAllowedOrigin(origin) {
+  try {
+    const url = new URL(origin);
+
+    return (
+      url.protocol === 'https:' &&
+      url.origin === origin &&
+      (
+        url.hostname === 'script.google.com' ||
+        url.hostname.endsWith('.script.googleusercontent.com')
+      )
+    );
+  } catch (error) {
+    return false;
+  }
+}
 
     function showMessage(message) {
       document.getElementById('message').textContent = message;
@@ -84,7 +96,7 @@
     function startScanner() {
       if (scanning || sending) return;
 
-      if (!allowedOrigins.includes(returnOrigin)) {
+      if (!isAllowedOrigin(returnOrigin)) {
         showMessage('原系統網址驗證失敗，請重新從益明行系統開啟。');
         return;
       }
@@ -155,7 +167,7 @@
       if (
         event.source !== window.opener ||
         event.origin !== returnOrigin ||
-        !allowedOrigins.includes(event.origin)
+        !isAllowedOrigin(event.origin)
       ) {
         return;
       }
