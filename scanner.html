@@ -114,19 +114,30 @@ function isAllowedOrigin(origin) {
 
       scanner = new Html5Qrcode('reader');
 
-      scanner.start(
-        { facingMode: 'environment' },
-        {
-          fps: 10,
-          qrbox: { width: 250, height: 150 }
-        },
-        onScan,
-        () => {}
-      ).catch(error => {
-        scanning = false;
-        showMessage('相機開啟失敗：' + error);
-        document.getElementById('startBtn').style.display = 'inline-block';
-      });
+      
+scanner.start(
+  { facingMode: 'environment' },
+  {
+    fps: 10,
+    qrbox: { width: 250, height: 150 }
+  },
+  onScan,
+  () => {}
+).then(() => {
+  scanning = true;
+
+  showMessage(
+    currentStep === '2'
+      ? '相機已啟動，請掃描外箱條碼。'
+      : '相機已啟動，請掃描商品條碼。'
+  );
+
+}).catch(error => {
+  scanning = false;
+  showMessage('相機開啟失敗：' + error);
+  document.getElementById('startBtn').style.display = 'inline-block';
+});
+
     }
 
     function onScan(decodedText) {
